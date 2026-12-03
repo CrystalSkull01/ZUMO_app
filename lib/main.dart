@@ -23,7 +23,7 @@ class ZooApp extends StatelessWidget {
 }
 
 /// Starting point for the new map. It loads the zoo's waypoints and routes
-/// (from the backend, falling back to bundled assets) and shows a summary.
+/// from the bundled assets and shows a summary.
 /// Replace the body with the map widget.
 class MapScreen extends StatefulWidget {
   final MapRepository? repository;
