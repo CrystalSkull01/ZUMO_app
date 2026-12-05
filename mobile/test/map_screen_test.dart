@@ -156,6 +156,26 @@ void main() {
     expect(find.textContaining('not at the zoo'), findsNothing);
   });
 
+  testWidgets('waits for the first GPS fix, then shows the visitor', (
+    tester,
+  ) async {
+    final location = _FakeLocation();
+    await _pump(
+      tester,
+      _api((_) async => http.Response(_json, 200)),
+      location: location,
+    );
+
+    await tester.tap(find.byTooltip('Show my location'));
+    await tester.pump();
+    expect(find.text('Finding your location…'), findsOneWidget);
+
+    location.controller.add(const UserPosition(LatLng(6.8565, 79.874)));
+    await tester.pumpAndSettle();
+    expect(find.text('Finding your location…'), findsNothing);
+    expect(find.bySemanticsLabel('You are here'), findsOneWidget);
+  });
+
   testWidgets('says so when the visitor is away from the zoo', (tester) async {
     final location = _FakeLocation();
     await _pump(

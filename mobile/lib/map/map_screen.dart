@@ -46,6 +46,9 @@ class _MapScreenState extends State<MapScreen> {
   LocationAccess? _access;
   UserPosition? _me;
 
+  /// Set when the visitor asked to be shown before the first GPS fix came in.
+  bool _showMeOnFix = false;
+
   ZooMapData? _zooMap;
   List<MapLocation> _locations = const [];
   bool _loading = true;
@@ -89,7 +92,15 @@ class _MapScreenState extends State<MapScreen> {
     setState(() => _access = access);
     if (access == LocationAccess.granted && _positionSub == null) {
       _positionSub = _locationSource.positions().listen(
-        (position) => setState(() => _me = position),
+        (position) {
+          if (!mounted) return;
+          setState(() => _me = position);
+          if (_showMeOnFix) {
+            _showMeOnFix = false;
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+            _goTo(position);
+          }
+        },
         onError: (_) {}, // keep the last known position
       );
     }
@@ -123,13 +134,20 @@ class _MapScreenState extends State<MapScreen> {
 
     final me = _me;
     if (me == null) {
+      _showMeOnFix = true;
       _tell('Finding your location…');
-    } else if (!_atZoo(me)) {
+    } else {
+      _goTo(me);
+    }
+  }
+
+  void _goTo(UserPosition me) {
+    if (!_atZoo(me)) {
       _tell("You're not at the zoo right now.");
       _showZoo();
-    } else {
-      _mapController.move(me.point, math.max(_mapController.camera.zoom, 18));
+      return;
     }
+    _mapController.move(me.point, math.max(_mapController.camera.zoom, 18));
   }
 
   void _tell(String message, {SnackBarAction? action}) {
@@ -159,17 +177,17 @@ class _MapScreenState extends State<MapScreen> {
   /// small in the middle. Fit it, then zoom in a step; the sides pan into view.
   static const _extraZoom = 0.6;
 
-  CameraFit _fitZoo(ZooMapData zoo) => CameraFit.bounds(
-    bounds: zoo.bounds,
-    padding: const EdgeInsets.only(top: 56), // clear the filter chips
+  CameraFit _fitZoo(ZooMapData zoo) => _ZoomedFit(
+    CameraFit.bounds(
+      bounds: zoo.bounds,
+      padding: const EdgeInsets.only(top: 56), // clear the filter chips
+    ),
+    _extraZoom,
   );
 
   void _showZoo() {
     final zoo = _zooMap;
-    if (zoo == null) return;
-    _mapController.fitCamera(_fitZoo(zoo));
-    final camera = _mapController.camera;
-    _mapController.move(camera.center, camera.zoom + _extraZoom);
+    if (zoo != null) _mapController.fitCamera(_fitZoo(zoo));
   }
 
   @override
@@ -187,7 +205,6 @@ class _MapScreenState extends State<MapScreen> {
                 initialCenter: zoo.bounds.center,
                 initialZoom: 17,
                 initialCameraFit: _fitZoo(zoo),
-                onMapReady: _showZoo,
                 // Free to look around the neighbourhood, but not to get lost.
                 cameraConstraint: CameraConstraint.containCenter(
                   bounds: _padded(zoo.bounds, 0.004), // ~450 m
@@ -279,6 +296,20 @@ class _MapScreenState extends State<MapScreen> {
         ],
       ),
     );
+  }
+}
+
+/// Applies [inner], then zooms in by [extraZoom] around the same centre.
+class _ZoomedFit extends CameraFit {
+  const _ZoomedFit(this.inner, this.extraZoom);
+
+  final CameraFit inner;
+  final double extraZoom;
+
+  @override
+  MapCamera fit(MapCamera camera) {
+    final fitted = inner.fit(camera);
+    return fitted.withPosition(zoom: fitted.zoom + extraZoom);
   }
 }
 
