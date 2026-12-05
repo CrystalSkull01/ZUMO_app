@@ -1,20 +1,25 @@
 """Convert an OsmAnd export (.osf) of a zoo walk into Zumo map data.
 
 Usage:
-    python tools/osmand_to_zoo_map.py <export.osf>
+    python tools/osmand_to_zoo_map.py <export.osf> [--overwrite-gis]
 
 Writes:
     mobile/assets/zoo_map.json     zoo outline + walked paths (drawn by the app)
     backend/.../V*__load_surveyed_locations.sql   named points as map_locations
     map-data/*.geojson             the same data as GIS layers (open in QGIS)
 
+map-data/ files are only created when missing, so edits made in QGIS are
+kept. Once map-data/zoo_paths.geojson exists, the app's paths are taken from
+it (as edited) instead of the GPS track. Pass --overwrite-gis to start over
+from the GPS recording.
+
 Only the standard library is used.
 """
 
+import argparse
 import io
 import json
 import math
-import sys
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -198,7 +203,21 @@ def sql_str(s):
     return "'" + s.replace("'", "''") + "'"
 
 
-def write_geojson(waypoints, boundary, paths, segments, source):
+def read_geojson_paths(path):
+    """LineStrings from a GeoJSON file, as lists of (lat, lon). Skips empty ones."""
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    paths = []
+    for feature in doc["features"]:
+        geom = feature.get("geometry") or {}
+        lines = {"LineString": [geom.get("coordinates")],
+                 "MultiLineString": geom.get("coordinates")}.get(geom.get("type"), [])
+        for line in lines:
+            if line and len(line) >= 2:
+                paths.append([(c[1], c[0]) for c in line])
+    return paths
+
+
+def write_geojson(waypoints, boundary, paths, segments, source, overwrite):
     """GIS layers (WGS 84, lon/lat order) that QGIS can open and edit."""
     lonlat = lambda p: [round(p[1], 7), round(p[0], 7)]
 
@@ -241,14 +260,18 @@ def write_geojson(waypoints, boundary, paths, segments, source):
 
     GEOJSON_DIR.mkdir(exist_ok=True)
     for name, features in layers.items():
-        (GEOJSON_DIR / f"{name}.geojson").write_text(
+        target = GEOJSON_DIR / f"{name}.geojson"
+        if target.exists() and not overwrite:
+            print(f"kept {target.relative_to(ROOT)} (may hold QGIS edits)")
+            continue
+        target.write_text(
             json.dumps(collection(name, features), ensure_ascii=False, indent=1)
             + chr(10),
             encoding="utf-8",
         )
 
 
-def main(osf_path):
+def main(osf_path, overwrite_gis=False):
     gpx = read_gpx(osf_path)
 
     waypoints = []
@@ -278,6 +301,11 @@ def main(osf_path):
         if len(sxy) >= 2:
             paths.append([to_latlon(x, y, lat0) for x, y in sxy])
 
+    edited_paths = GEOJSON_DIR / "zoo_paths.geojson"
+    if edited_paths.exists() and not overwrite_gis:
+        paths = read_geojson_paths(edited_paths)
+        print(f"paths from {edited_paths.relative_to(ROOT)} (QGIS)")
+
     r6 = lambda p: [round(p[0], 6), round(p[1], 6)]
     ASSET.parent.mkdir(parents=True, exist_ok=True)
     ASSET.write_text(json.dumps({
@@ -300,7 +328,8 @@ def main(osf_path):
         encoding="utf-8",
     )
 
-    write_geojson(waypoints, boundary, paths, segments, Path(osf_path).name)
+    write_geojson(waypoints, boundary, paths, segments, Path(osf_path).name,
+                  overwrite_gis)
 
     print(f"{len(waypoints)} locations, {len(boundary)} outline points, "
           f"{sum(len(p) for p in paths)} path points "
@@ -308,6 +337,10 @@ def main(osf_path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit(__doc__)
-    main(sys.argv[1])
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("osf", help="OsmAnd export (.osf)")
+    parser.add_argument("--overwrite-gis", action="store_true",
+                        help="regenerate map-data/ from GPS, discarding QGIS edits")
+    args = parser.parse_args()
+    main(args.osf, args.overwrite_gis)
