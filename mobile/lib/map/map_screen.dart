@@ -6,15 +6,15 @@ import 'location_sheet.dart';
 import 'location_type.dart';
 import 'map_api.dart';
 import 'map_location.dart';
-
-/// Approximate centre of Dehiwala Zoo.
-const zooCenter = LatLng(6.8567, 79.8742);
-const _initialZoom = 17.0;
+import 'zoo_map_data.dart';
 
 class MapScreen extends StatefulWidget {
-  const MapScreen({super.key, this.api, this.showTiles = true});
+  const MapScreen({super.key, this.api, this.zooMap, this.showTiles = true});
 
   final MapApi? api;
+
+  /// Zoo outline and paths; loaded from the bundled asset when null.
+  final ZooMapData? zooMap;
 
   /// Tests turn this off so no network tiles are requested.
   final bool showTiles;
@@ -27,6 +27,7 @@ class _MapScreenState extends State<MapScreen> {
   late final MapApi _api = widget.api ?? MapApi();
   final _mapController = MapController();
 
+  ZooMapData? _zooMap;
   List<MapLocation> _locations = const [];
   bool _loading = true;
   String? _error;
@@ -41,6 +42,12 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
+    _zooMap = widget.zooMap;
+    if (_zooMap == null) {
+      ZooMapData.load().then((map) {
+        if (mounted) setState(() => _zooMap = map);
+      });
+    }
     _load();
   }
 
@@ -61,7 +68,15 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
-  void _recenter() => _mapController.move(zooCenter, _initialZoom);
+  CameraFit _fitZoo(ZooMapData zoo) => CameraFit.bounds(
+    bounds: zoo.bounds,
+    padding: const EdgeInsets.fromLTRB(16, 64, 16, 16),
+  );
+
+  void _recenter() {
+    final zoo = _zooMap;
+    if (zoo != null) _mapController.fitCamera(_fitZoo(zoo));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,41 +84,63 @@ class _MapScreenState extends State<MapScreen> {
       appBar: AppBar(title: const Text('Zoo Map')),
       body: Stack(
         children: [
-          FlutterMap(
-            mapController: _mapController,
-            options: const MapOptions(
-              initialCenter: zooCenter,
-              initialZoom: _initialZoom,
-              minZoom: 15,
-              maxZoom: 19,
-            ),
-            children: [
-              if (widget.showTiles) ...[
-                TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'lk.zumo.mobile',
+          if (_zooMap case final zoo?)
+            FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                // initialCenter must sit inside the constraint, or
+                // flutter_map asserts before the camera fit is applied.
+                initialCenter: zoo.bounds.center,
+                initialZoom: 17,
+                initialCameraFit: _fitZoo(zoo),
+                cameraConstraint: CameraConstraint.containCenter(
+                  bounds: zoo.bounds,
                 ),
-                SimpleAttributionLayer(
-                  alignment: Alignment.bottomLeft,
-                  builder: (_) => const Text('© OpenStreetMap contributors'),
-                ),
-              ],
-              MarkerLayer(
-                markers: [
-                  for (final location in _visible)
-                    Marker(
-                      point: location.position,
-                      width: 40,
-                      height: 40,
-                      child: GestureDetector(
-                        onTap: () => showLocationSheet(context, location),
-                        child: _LocationPin(location: location),
-                      ),
-                    ),
-                ],
+                minZoom: 16,
+                maxZoom: 19,
+                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
               ),
-            ],
-          ),
+              children: [
+                if (widget.showTiles)
+                  TileLayer(
+                    urlTemplate:
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'lk.zumo.mobile',
+                  ),
+                _OutsideZooMask(zoo: zoo),
+                PolylineLayer(
+                  polylines: [
+                    for (final path in zoo.paths)
+                      Polyline(
+                        points: path,
+                        strokeWidth: 4,
+                        color: const Color(0xFFF3E6C8),
+                        borderStrokeWidth: 1.5,
+                        borderColor: const Color(0xFFC9B58C),
+                      ),
+                  ],
+                ),
+                MarkerLayer(
+                  markers: [
+                    for (final location in _visible)
+                      Marker(
+                        point: location.position,
+                        width: 32,
+                        height: 32,
+                        child: GestureDetector(
+                          onTap: () => showLocationSheet(context, location),
+                          child: _LocationPin(location: location),
+                        ),
+                      ),
+                  ],
+                ),
+                if (widget.showTiles)
+                  SimpleAttributionLayer(
+                    alignment: Alignment.bottomLeft,
+                    builder: (_) => const Text('© OpenStreetMap contributors'),
+                  ),
+              ],
+            ),
           if (_locations.isNotEmpty)
             _FilterBar(
               types: {for (final l in _locations) l.type}.toList()
@@ -138,20 +175,66 @@ class _LocationPin extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = location.type;
+    // Small dots when zoomed out so 60+ pins don't pile up; full icons up close.
+    final zoom = MapCamera.of(context).zoom;
+    final size = zoom < 17.5 ? 14.0 : (zoom < 18.5 ? 24.0 : 32.0);
+    final showIcon = size > 14;
+
     return Semantics(
       label: location.name,
       button: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: type.color,
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: 2),
-          boxShadow: const [
-            BoxShadow(blurRadius: 4, color: Colors.black26, offset: Offset(0, 2)),
-          ],
+      child: Center(
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: type.color,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: showIcon ? 2 : 1.5),
+            boxShadow: const [
+              BoxShadow(
+                blurRadius: 3,
+                color: Colors.black26,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ),
+          child: showIcon
+              ? Icon(type.icon, color: Colors.white, size: size * 0.55)
+              : null,
         ),
-        child: Icon(type.icon, color: Colors.white, size: 20),
       ),
+    );
+  }
+}
+
+/// Paints over everything outside the zoo so only the zoo itself shows.
+class _OutsideZooMask extends StatelessWidget {
+  const _OutsideZooMask({required this.zoo});
+
+  final ZooMapData zoo;
+
+  @override
+  Widget build(BuildContext context) {
+    const margin = 0.5; // degrees; far beyond any visible area
+    final b = zoo.bounds;
+    final outer = [
+      LatLng(b.north + margin, b.west - margin),
+      LatLng(b.north + margin, b.east + margin),
+      LatLng(b.south - margin, b.east + margin),
+      LatLng(b.south - margin, b.west - margin),
+    ];
+
+    return PolygonLayer(
+      polygons: [
+        Polygon(
+          points: outer,
+          holePointsList: [zoo.boundary],
+          color: Theme.of(context).scaffoldBackgroundColor,
+          borderColor: Theme.of(context).colorScheme.primary,
+          borderStrokeWidth: 2,
+        ),
+      ],
     );
   }
 }

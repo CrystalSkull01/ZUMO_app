@@ -7,8 +7,10 @@ import 'package:mobile/main.dart';
 import 'package:mobile/map/location_sheet.dart';
 import 'package:mobile/map/map_api.dart';
 import 'package:mobile/map/map_screen.dart';
+import 'package:mobile/map/zoo_map_data.dart';
 
-const _json = '[{"id":1,"name":"Main Entrance","type":"ENTRANCE",'
+const _json =
+    '[{"id":1,"name":"Main Entrance","type":"ENTRANCE",'
     '"latitude":6.856,"longitude":79.8735,"description":"Ticket counter"},'
     '{"id":2,"name":"Food Court","type":"FOOD",'
     '"latitude":6.8565,"longitude":79.874,"description":"Snacks"}]';
@@ -16,9 +18,26 @@ const _json = '[{"id":1,"name":"Main Entrance","type":"ENTRANCE",'
 MapApi _api(Future<http.Response> Function(http.Request) handler) =>
     MapApi(client: MockClient(handler), baseUrl: 'http://x');
 
+final _zoo = ZooMapData.fromJson({
+  'boundary': [
+    [6.855, 79.872],
+    [6.855, 79.876],
+    [6.858, 79.876],
+    [6.858, 79.872],
+  ],
+  'paths': [
+    [
+      [6.856, 79.873],
+      [6.857, 79.875],
+    ],
+  ],
+});
+
 Future<void> _pump(WidgetTester tester, MapApi api) async {
   await tester.pumpWidget(
-    ZumoApp(home: MapScreen(api: api, showTiles: false)),
+    ZumoApp(
+      home: MapScreen(api: api, zooMap: _zoo, showTiles: false),
+    ),
   );
   await tester.pumpAndSettle();
 }
