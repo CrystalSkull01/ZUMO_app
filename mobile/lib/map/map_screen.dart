@@ -208,7 +208,8 @@ class _LocationPin extends StatelessWidget {
   }
 }
 
-/// Paints over everything outside the zoo so only the zoo itself shows.
+/// Fades the map outside the zoo so the zoo stands out, while the
+/// surrounding streets still show through and the map feels continuous.
 class _OutsideZooMask extends StatelessWidget {
   const _OutsideZooMask({required this.zoo});
 
@@ -230,7 +231,8 @@ class _OutsideZooMask extends StatelessWidget {
         Polygon(
           points: outer,
           holePointsList: [zoo.boundary],
-          color: Theme.of(context).scaffoldBackgroundColor,
+          color: Theme.of(context).scaffoldBackgroundColor
+              .withValues(alpha: 0.55),
           borderColor: Theme.of(context).colorScheme.primary,
           borderStrokeWidth: 2,
         ),
