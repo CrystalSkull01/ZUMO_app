@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Map tiles and the Zumo API -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="mobile"
+        android:label="Zumo"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
