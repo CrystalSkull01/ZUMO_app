@@ -108,7 +108,6 @@ class _MapScreenState extends State<MapScreen> {
                         'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                     userAgentPackageName: 'lk.zumo.mobile',
                   ),
-                _ZooOutline(zoo: zoo),
                 PolylineLayer(
                   polylines: [
                     for (final path in zoo.paths)
@@ -205,31 +204,6 @@ class _LocationPin extends StatelessWidget {
               : null,
         ),
       ),
-    );
-  }
-}
-
-/// Draws the zoo boundary; the map around it stays fully visible.
-LatLngBounds _padded(LatLngBounds b, double degrees) => LatLngBounds(
-  LatLng(b.south - degrees, b.west - degrees),
-  LatLng(b.north + degrees, b.east + degrees),
-);
-
-class _ZooOutline extends StatelessWidget {
-  const _ZooOutline({required this.zoo});
-
-  final ZooMapData zoo;
-
-  @override
-  Widget build(BuildContext context) {
-    return PolygonLayer(
-      polygons: [
-        Polygon(
-          points: zoo.boundary,
-          borderColor: Theme.of(context).colorScheme.primary,
-          borderStrokeWidth: 2.5,
-        ),
-      ],
     );
   }
 }
