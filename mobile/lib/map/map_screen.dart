@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'location_sheet.dart';
+import 'location_type.dart';
 import 'map_api.dart';
 import 'map_location.dart';
 
@@ -29,6 +30,13 @@ class _MapScreenState extends State<MapScreen> {
   List<MapLocation> _locations = const [];
   bool _loading = true;
   String? _error;
+
+  /// Selected filter; null shows every location.
+  LocationType? _filter;
+
+  List<MapLocation> get _visible => _filter == null
+      ? _locations
+      : _locations.where((l) => l.type == _filter).toList();
 
   @override
   void initState() {
@@ -82,7 +90,7 @@ class _MapScreenState extends State<MapScreen> {
               ],
               MarkerLayer(
                 markers: [
-                  for (final location in _locations)
+                  for (final location in _visible)
                     Marker(
                       point: location.position,
                       width: 40,
@@ -96,6 +104,13 @@ class _MapScreenState extends State<MapScreen> {
               ),
             ],
           ),
+          if (_locations.isNotEmpty)
+            _FilterBar(
+              types: {for (final l in _locations) l.type}.toList()
+                ..sort((a, b) => a.index.compareTo(b.index)),
+              selected: _filter,
+              onSelected: (type) => setState(() => _filter = type),
+            ),
           if (_loading) const LinearProgressIndicator(),
           if (_error != null)
             Positioned(
@@ -162,6 +177,57 @@ class _ErrorBanner extends StatelessWidget {
             TextButton(onPressed: onRetry, child: const Text('Retry')),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _FilterBar extends StatelessWidget {
+  const _FilterBar({
+    required this.types,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<LocationType> types;
+  final LocationType? selected;
+  final ValueChanged<LocationType?> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 56,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        children: [
+          _chip(label: 'All', isSelected: selected == null, type: null),
+          for (final type in types)
+            _chip(
+              label: type.label,
+              icon: type.icon,
+              isSelected: selected == type,
+              type: type,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chip({
+    required String label,
+    required bool isSelected,
+    required LocationType? type,
+    IconData? icon,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: FilterChip(
+        avatar: icon == null ? null : Icon(icon, size: 18),
+        label: Text(label),
+        selected: isSelected,
+        showCheckmark: false,
+        onSelected: (_) => onSelected(isSelected ? null : type),
       ),
     );
   }
