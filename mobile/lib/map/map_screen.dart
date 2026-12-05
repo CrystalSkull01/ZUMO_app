@@ -93,8 +93,9 @@ class _MapScreenState extends State<MapScreen> {
                 initialCenter: zoo.bounds.center,
                 initialZoom: 17,
                 initialCameraFit: _fitZoo(zoo),
+                // Free to look around the neighbourhood, but not to get lost.
                 cameraConstraint: CameraConstraint.containCenter(
-                  bounds: zoo.bounds,
+                  bounds: _padded(zoo.bounds, 0.004), // ~450 m
                 ),
                 minZoom: 16,
                 maxZoom: 19,
@@ -107,7 +108,7 @@ class _MapScreenState extends State<MapScreen> {
                         'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                     userAgentPackageName: 'lk.zumo.mobile',
                   ),
-                _OutsideZooMask(zoo: zoo),
+                _ZooOutline(zoo: zoo),
                 PolylineLayer(
                   polylines: [
                     for (final path in zoo.paths)
@@ -208,33 +209,25 @@ class _LocationPin extends StatelessWidget {
   }
 }
 
-/// Fades the map outside the zoo so the zoo stands out, while the
-/// surrounding streets still show through and the map feels continuous.
-class _OutsideZooMask extends StatelessWidget {
-  const _OutsideZooMask({required this.zoo});
+/// Draws the zoo boundary; the map around it stays fully visible.
+LatLngBounds _padded(LatLngBounds b, double degrees) => LatLngBounds(
+  LatLng(b.south - degrees, b.west - degrees),
+  LatLng(b.north + degrees, b.east + degrees),
+);
+
+class _ZooOutline extends StatelessWidget {
+  const _ZooOutline({required this.zoo});
 
   final ZooMapData zoo;
 
   @override
   Widget build(BuildContext context) {
-    const margin = 0.5; // degrees; far beyond any visible area
-    final b = zoo.bounds;
-    final outer = [
-      LatLng(b.north + margin, b.west - margin),
-      LatLng(b.north + margin, b.east + margin),
-      LatLng(b.south - margin, b.east + margin),
-      LatLng(b.south - margin, b.west - margin),
-    ];
-
     return PolygonLayer(
       polygons: [
         Polygon(
-          points: outer,
-          holePointsList: [zoo.boundary],
-          color: Theme.of(context).scaffoldBackgroundColor
-              .withValues(alpha: 0.55),
+          points: zoo.boundary,
           borderColor: Theme.of(context).colorScheme.primary,
-          borderStrokeWidth: 2,
+          borderStrokeWidth: 2.5,
         ),
       ],
     );
