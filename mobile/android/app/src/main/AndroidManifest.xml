@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Map tiles and the Zumo API -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- "You are here" on the zoo map -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
         android:label="Zumo"
         android:name="${applicationName}"

@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:latlong2/latlong.dart';
 import 'package:mobile/main.dart';
 import 'package:mobile/map/location_sheet.dart';
 import 'package:mobile/map/map_api.dart';
 import 'package:mobile/map/map_screen.dart';
+import 'package:mobile/map/user_location.dart';
 import 'package:mobile/map/zoo_map_data.dart';
 
 const _json =
@@ -33,10 +37,36 @@ final _zoo = ZooMapData.fromJson({
   ],
 });
 
-Future<void> _pump(WidgetTester tester, MapApi api) async {
+class _FakeLocation implements LocationSource {
+  _FakeLocation([this.access = LocationAccess.granted]);
+
+  final LocationAccess access;
+  final controller = StreamController<UserPosition>.broadcast();
+  LocationAccess? openedSettingsFor;
+
+  @override
+  Future<LocationAccess> requestAccess() async => access;
+
+  @override
+  Stream<UserPosition> positions() => controller.stream;
+
+  @override
+  Future<void> openSettings(LocationAccess a) async => openedSettingsFor = a;
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  MapApi api, {
+  LocationSource? location,
+}) async {
   await tester.pumpWidget(
     ZumoApp(
-      home: MapScreen(api: api, zooMap: _zoo, showTiles: false),
+      home: MapScreen(
+        api: api,
+        zooMap: _zoo,
+        locationSource: location ?? _FakeLocation(),
+        showTiles: false,
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -101,5 +131,83 @@ void main() {
 
     expect(find.text('Could not load zoo locations.'), findsNothing);
     expect(find.bySemanticsLabel('Food Court'), findsOneWidget);
+  });
+
+  testWidgets('shows the visitor on the map when inside the zoo', (
+    tester,
+  ) async {
+    final location = _FakeLocation();
+    await _pump(
+      tester,
+      _api((_) async => http.Response(_json, 200)),
+      location: location,
+    );
+
+    expect(find.bySemanticsLabel('You are here'), findsNothing);
+
+    location.controller.add(
+      const UserPosition(LatLng(6.8565, 79.874), accuracyMeters: 8),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('You are here'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Show my location'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('not at the zoo'), findsNothing);
+  });
+
+  testWidgets('waits for the first GPS fix, then shows the visitor', (
+    tester,
+  ) async {
+    final location = _FakeLocation();
+    await _pump(
+      tester,
+      _api((_) async => http.Response(_json, 200)),
+      location: location,
+    );
+
+    await tester.tap(find.byTooltip('Show my location'));
+    await tester.pump();
+    expect(find.text('Finding your location…'), findsOneWidget);
+
+    location.controller.add(const UserPosition(LatLng(6.8565, 79.874)));
+    await tester.pumpAndSettle();
+    expect(find.text('Finding your location…'), findsNothing);
+    expect(find.bySemanticsLabel('You are here'), findsOneWidget);
+  });
+
+  testWidgets('says so when the visitor is away from the zoo', (tester) async {
+    final location = _FakeLocation();
+    await _pump(
+      tester,
+      _api((_) async => http.Response(_json, 200)),
+      location: location,
+    );
+
+    location.controller.add(const UserPosition(LatLng(6.93, 79.85))); // Colombo
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Show my location'));
+    await tester.pump();
+    expect(find.text("You're not at the zoo right now."), findsOneWidget);
+  });
+
+  testWidgets('offers settings when location is blocked', (tester) async {
+    final location = _FakeLocation(LocationAccess.deniedForever);
+    await _pump(
+      tester,
+      _api((_) async => http.Response(_json, 200)),
+      location: location,
+    );
+
+    await tester.tap(find.byTooltip('Show my location'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Allow location access to see where you are.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Settings'));
+    expect(location.openedSettingsFor, LocationAccess.deniedForever);
   });
 }
