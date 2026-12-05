@@ -27,7 +27,10 @@ MIGRATION = (
 
 NS = {"g": "http://www.topografix.com/GPX/1/1"}
 BOUNDARY_MARGIN_M = 30  # how far the outline extends past the walked area
-PATH_TOLERANCE_M = 3  # path simplification
+PATH_TOLERANCE_M = 2  # path simplification
+MIN_STEP_M = 2.5  # drop GPS jitter while standing still
+SMOOTH_WINDOW = 7  # moving-average window (points) to calm GPS wobble
+ROUND_PASSES = 2  # Chaikin passes to round off corners
 
 # Spelling fixes / translations for names typed on the phone.
 NAMES = {
@@ -120,6 +123,50 @@ def buffered_hull(xy, margin):
     return convex_hull(ring)
 
 
+def drop_jitter(points, min_step):
+    """Keep a point only once we have moved min_step metres from the last one."""
+    kept = [points[0]]
+    for p in points[1:]:
+        if math.hypot(p[0] - kept[-1][0], p[1] - kept[-1][1]) >= min_step:
+            kept.append(p)
+    if kept[-1] != points[-1]:
+        kept.append(points[-1])
+    return kept
+
+
+def moving_average(points, window):
+    half = window // 2
+    out = []
+    for i in range(len(points)):
+        lo, hi = max(0, i - half), min(len(points), i + half + 1)
+        chunk = points[lo:hi]
+        out.append((sum(p[0] for p in chunk) / len(chunk),
+                    sum(p[1] for p in chunk) / len(chunk)))
+    out[0], out[-1] = points[0], points[-1]  # keep the real ends
+    return out
+
+
+def round_corners(points, passes):
+    """Chaikin corner cutting: each pass replaces corners with gentle curves."""
+    for _ in range(passes):
+        if len(points) < 3:
+            break
+        out = [points[0]]
+        for (x1, y1), (x2, y2) in zip(points, points[1:]):
+            out.append((0.75 * x1 + 0.25 * x2, 0.75 * y1 + 0.25 * y2))
+            out.append((0.25 * x1 + 0.75 * x2, 0.25 * y1 + 0.75 * y2))
+        out.append(points[-1])
+        points = out
+    return points
+
+
+def smooth_path(points):
+    points = drop_jitter(points, MIN_STEP_M)
+    points = moving_average(points, SMOOTH_WINDOW)
+    points = simplify(points, PATH_TOLERANCE_M)
+    return round_corners(points, ROUND_PASSES)
+
+
 def simplify(points, tol):
     """Douglas-Peucker on projected points."""
     if len(points) < 3:
@@ -175,7 +222,7 @@ def main(osf_path):
 
     paths = []
     for seg in segments:
-        sxy = simplify([to_xy(la, lo, lat0) for la, lo in seg], PATH_TOLERANCE_M)
+        sxy = smooth_path([to_xy(la, lo, lat0) for la, lo in seg])
         if len(sxy) >= 2:
             paths.append([to_latlon(x, y, lat0) for x, y in sxy])
 
