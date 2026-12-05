@@ -34,6 +34,6 @@ build/
 
 
 # Backend
-backend/.env
-backend/target/
+.env
+
 .claude/worktrees/
