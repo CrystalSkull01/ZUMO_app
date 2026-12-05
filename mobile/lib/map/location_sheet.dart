@@ -55,8 +55,11 @@ class LocationSheet extends StatelessWidget {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  Icon(Icons.info_outline,
-                      size: 16, color: textTheme.bodySmall?.color),
+                  Icon(
+                    Icons.info_outline,
+                    size: 16,
+                    color: textTheme.bodySmall?.color,
+                  ),
                   const SizedBox(width: 6),
                   Text('Position not yet verified', style: textTheme.bodySmall),
                 ],

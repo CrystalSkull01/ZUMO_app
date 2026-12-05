@@ -14,7 +14,7 @@ const apiBaseUrl = String.fromEnvironment(
 
 class MapApi {
   MapApi({http.Client? client, this.baseUrl = apiBaseUrl})
-      : _client = client ?? http.Client();
+    : _client = client ?? http.Client();
 
   final http.Client _client;
   final String baseUrl;

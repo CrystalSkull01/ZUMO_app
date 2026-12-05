@@ -19,8 +19,10 @@ void main() {
       );
     });
 
-    final locations =
-        await MapApi(client: client, baseUrl: 'http://x').fetchLocations();
+    final locations = await MapApi(
+      client: client,
+      baseUrl: 'http://x',
+    ).fetchLocations();
 
     expect(locations, hasLength(2));
     expect(locations.first.name, 'Main Entrance');
