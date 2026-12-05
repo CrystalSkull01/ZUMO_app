@@ -68,14 +68,21 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
+  /// The zoo is wide and phones are tall, so fitting the whole zoo leaves it
+  /// small in the middle. Fit it, then zoom in a step; the sides pan into view.
+  static const _extraZoom = 0.6;
+
   CameraFit _fitZoo(ZooMapData zoo) => CameraFit.bounds(
     bounds: zoo.bounds,
-    padding: const EdgeInsets.fromLTRB(16, 64, 16, 16),
+    padding: const EdgeInsets.only(top: 56), // clear the filter chips
   );
 
-  void _recenter() {
+  void _showZoo() {
     final zoo = _zooMap;
-    if (zoo != null) _mapController.fitCamera(_fitZoo(zoo));
+    if (zoo == null) return;
+    _mapController.fitCamera(_fitZoo(zoo));
+    final camera = _mapController.camera;
+    _mapController.move(camera.center, camera.zoom + _extraZoom);
   }
 
   @override
@@ -93,6 +100,7 @@ class _MapScreenState extends State<MapScreen> {
                 initialCenter: zoo.bounds.center,
                 initialZoom: 17,
                 initialCameraFit: _fitZoo(zoo),
+                onMapReady: _showZoo,
                 // Free to look around the neighbourhood, but not to get lost.
                 cameraConstraint: CameraConstraint.containCenter(
                   bounds: _padded(zoo.bounds, 0.004), // ~450 m
@@ -159,7 +167,7 @@ class _MapScreenState extends State<MapScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.small(
-        onPressed: _recenter,
+        onPressed: _showZoo,
         tooltip: 'Back to zoo',
         child: const Icon(Icons.my_location),
       ),
