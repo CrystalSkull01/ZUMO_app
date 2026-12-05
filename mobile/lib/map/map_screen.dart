@@ -167,6 +167,12 @@ class _MapScreenState extends State<MapScreen> {
   }
 }
 
+/// [b] grown by [degrees] on every side.
+LatLngBounds _padded(LatLngBounds b, double degrees) => LatLngBounds(
+  LatLng(b.south - degrees, b.west - degrees),
+  LatLng(b.north + degrees, b.east + degrees),
+);
+
 class _LocationPin extends StatelessWidget {
   const _LocationPin({required this.location});
 
