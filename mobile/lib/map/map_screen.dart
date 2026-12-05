@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -6,12 +9,22 @@ import 'location_sheet.dart';
 import 'location_type.dart';
 import 'map_api.dart';
 import 'map_location.dart';
+import 'user_location.dart';
 import 'zoo_map_data.dart';
 
 class MapScreen extends StatefulWidget {
-  const MapScreen({super.key, this.api, this.zooMap, this.showTiles = true});
+  const MapScreen({
+    super.key,
+    this.api,
+    this.zooMap,
+    this.locationSource,
+    this.showTiles = true,
+  });
 
   final MapApi? api;
+
+  /// Where the visitor's position comes from; the phone's GPS when null.
+  final LocationSource? locationSource;
 
   /// Zoo outline and paths; loaded from the bundled asset when null.
   final ZooMapData? zooMap;
@@ -26,6 +39,12 @@ class MapScreen extends StatefulWidget {
 class _MapScreenState extends State<MapScreen> {
   late final MapApi _api = widget.api ?? MapApi();
   final _mapController = MapController();
+
+  late final LocationSource _locationSource =
+      widget.locationSource ?? const DeviceLocationSource();
+  StreamSubscription<UserPosition>? _positionSub;
+  LocationAccess? _access;
+  UserPosition? _me;
 
   ZooMapData? _zooMap;
   List<MapLocation> _locations = const [];
@@ -49,6 +68,74 @@ class _MapScreenState extends State<MapScreen> {
       });
     }
     _load();
+    _startLocation();
+  }
+
+  @override
+  void dispose() {
+    _positionSub?.cancel();
+    super.dispose();
+  }
+
+  /// Asks for location access and starts following the visitor.
+  Future<LocationAccess> _startLocation() async {
+    LocationAccess access;
+    try {
+      access = await _locationSource.requestAccess();
+    } catch (_) {
+      access = LocationAccess.serviceOff; // e.g. no GPS on this device
+    }
+    if (!mounted) return access;
+    setState(() => _access = access);
+    if (access == LocationAccess.granted && _positionSub == null) {
+      _positionSub = _locationSource.positions().listen(
+        (position) => setState(() => _me = position),
+        onError: (_) {}, // keep the last known position
+      );
+    }
+    return access;
+  }
+
+  bool _atZoo(UserPosition me) {
+    final zoo = _zooMap;
+    return zoo != null && _padded(zoo.bounds, 0.002).contains(me.point);
+  }
+
+  Future<void> _showMe() async {
+    var access = _access;
+    if (access != LocationAccess.granted) access = await _startLocation();
+    if (!mounted) return;
+
+    if (access != LocationAccess.granted) {
+      _tell(
+        access == LocationAccess.serviceOff
+            ? 'Turn on location to see where you are.'
+            : 'Allow location access to see where you are.',
+        action: access == LocationAccess.denied
+            ? null
+            : SnackBarAction(
+                label: 'Settings',
+                onPressed: () => _locationSource.openSettings(access!),
+              ),
+      );
+      return;
+    }
+
+    final me = _me;
+    if (me == null) {
+      _tell('Finding your location…');
+    } else if (!_atZoo(me)) {
+      _tell("You're not at the zoo right now.");
+      _showZoo();
+    } else {
+      _mapController.move(me.point, math.max(_mapController.camera.zoom, 18));
+    }
+  }
+
+  void _tell(String message, {SnackBarAction? action}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message), action: action));
   }
 
   Future<void> _load() async {
@@ -142,6 +229,7 @@ class _MapScreenState extends State<MapScreen> {
                       ),
                   ],
                 ),
+                if (_me case final me?) ..._youAreHere(me),
                 if (widget.showTiles)
                   SimpleAttributionLayer(
                     alignment: Alignment.bottomLeft,
@@ -159,20 +247,81 @@ class _MapScreenState extends State<MapScreen> {
           if (_loading) const LinearProgressIndicator(),
           if (_error != null)
             Positioned(
+              // Top, under the filter chips: the bottom-right holds the
+              // location buttons, which would cover the Retry button.
               left: 16,
               right: 16,
-              bottom: 24,
+              top: 64,
               child: _ErrorBanner(message: _error!, onRetry: _load),
             ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.small(
-        onPressed: _showZoo,
-        tooltip: 'Back to zoo',
-        child: const Icon(Icons.my_location),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FloatingActionButton.small(
+            heroTag: 'zoo',
+            onPressed: _showZoo,
+            tooltip: 'Show the whole zoo',
+            child: const Icon(Icons.zoom_out_map),
+          ),
+          const SizedBox(height: 12),
+          FloatingActionButton(
+            heroTag: 'me',
+            onPressed: _showMe,
+            tooltip: 'Show my location',
+            child: Icon(
+              _me != null && _access == LocationAccess.granted
+                  ? Icons.my_location
+                  : Icons.location_searching,
+            ),
+          ),
+        ],
       ),
     );
   }
+}
+
+/// Blue dot with a soft circle showing how accurate the GPS fix is.
+List<Widget> _youAreHere(UserPosition me) {
+  const blue = Color(0xFF1A73E8);
+  return [
+    if (me.accuracyMeters > 3)
+      CircleLayer(
+        circles: [
+          CircleMarker(
+            point: me.point,
+            radius: me.accuracyMeters,
+            useRadiusInMeter: true,
+            color: blue.withValues(alpha: 0.12),
+            borderColor: blue.withValues(alpha: 0.35),
+            borderStrokeWidth: 1,
+          ),
+        ],
+      ),
+    MarkerLayer(
+      markers: [
+        Marker(
+          point: me.point,
+          width: 24,
+          height: 24,
+          child: Semantics(
+            label: 'You are here',
+            child: Container(
+              decoration: BoxDecoration(
+                color: blue,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 3),
+                boxShadow: const [
+                  BoxShadow(blurRadius: 4, color: Colors.black26),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ];
 }
 
 /// [b] grown by [degrees] on every side.
