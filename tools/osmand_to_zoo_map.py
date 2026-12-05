@@ -1,0 +1,212 @@
+"""Convert an OsmAnd export (.osf) of a zoo walk into Zumo map data.
+
+Usage:
+    python tools/osmand_to_zoo_map.py <export.osf>
+
+Writes:
+    mobile/assets/zoo_map.json     zoo outline + walked paths (drawn by the app)
+    backend/.../V*__load_surveyed_locations.sql   named points as map_locations
+
+Only the standard library is used.
+"""
+
+import io
+import json
+import math
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ASSET = ROOT / "mobile" / "assets" / "zoo_map.json"
+MIGRATION = (
+    ROOT / "backend" / "src" / "main" / "resources" / "db" / "migration"
+    / "V20261205_3__load_surveyed_locations.sql"
+)
+
+NS = {"g": "http://www.topografix.com/GPX/1/1"}
+BOUNDARY_MARGIN_M = 30  # how far the outline extends past the walked area
+PATH_TOLERANCE_M = 3  # path simplification
+
+# Spelling fixes / translations for names typed on the phone.
+NAMES = {
+    "Aquarium entry": "Aquarium entrance",
+    "Bords entrance": "Bird aviary entrance",
+    "Birds exit": "Bird aviary exit",
+    "Black Swarm": "Black swan",
+    "Orix gawaya": "Oryx",
+    "Blue and yellow macow / Scarlet macaw": "Blue-and-yellow macaw / Scarlet macaw",
+    "Butterfly Entrance": "Butterfly park entrance",
+    "Butterfly exit": "Butterfly park exit",
+    "Exotic birdawiary": "Exotic bird aviary entrance",
+    "Exotic bird out": "Exotic bird aviary exit",
+    "Brow bear": "Brown bear",
+    "Bird entrance": "Bird aviary 2 entrance",
+    "Bird exit": "Bird aviary 2 exit",
+    "දියබල්ලා": "Otter",  # දියබල්ලා
+    "මියර්කැට්": "Meerkat",  # මියර්කැට්
+    "ring tailed lemur": "Ring-tailed lemur",
+    "White toque monkey": "Toque macaque",
+    "Hippapotemus": "Hippopotamus",
+    "Nilgai/Hog deer/Muntiacus muntjac": "Nilgai / Hog deer / Muntjac",
+    "hamadryadbaboon": "Hamadryas baboon",
+    "Chimpanse": "Chimpanzee",
+    "Chimpanse 2": "Chimpanzee",
+    "Brahminy kite/mountain hawk eagle": "Brahminy kite / Mountain hawk-eagle",
+    "CHILDERN PARK": "Children's park",
+    "emu": "Emu",
+    "Casswory 2": "Cassowary",
+    "Benetts wallaby": "Bennett's wallaby",
+    "Scimtar oryx": "Scimitar oryx",
+    "Cheep": "Sheep",
+    "Doneky": "Donkey",
+    "Snake entrance": "Snake house entrance",
+    "bird entrance": "Bird aviary 3 entrance",
+    "BIRD EXIT": "Bird aviary 3 exit",
+    "Swarm": "Swan",
+    "Black jaguar/jaguar": "Jaguar / Black jaguar",
+    "Lama": "Llama",
+    "Exit": "Zoo exit",
+}
+
+TYPES = {
+    "Sitting area": "REST_AREA",
+    "Viewpoint": "LANDMARK",
+    "Children's park": "LANDMARK",
+    "Animal hospital": "LANDMARK",
+    "Zoo exit": "EXIT",
+}
+
+
+def to_xy(lat, lon, lat0):
+    """Project to metres around lat0 (fine at zoo scale)."""
+    k = 111_320.0
+    return lon * k * math.cos(math.radians(lat0)), lat * k
+
+
+def to_latlon(x, y, lat0):
+    k = 111_320.0
+    return y / k, x / (k * math.cos(math.radians(lat0)))
+
+
+def convex_hull(points):
+    pts = sorted(set(points))
+    if len(pts) < 3:
+        return pts
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower, upper = [], []
+    for p in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    for p in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    return lower[:-1] + upper[:-1]
+
+
+def buffered_hull(xy, margin):
+    hull = convex_hull(xy)
+    ring = [
+        (x + margin * math.cos(a), y + margin * math.sin(a))
+        for x, y in hull
+        for a in (i * math.pi / 12 for i in range(24))
+    ]
+    return convex_hull(ring)
+
+
+def simplify(points, tol):
+    """Douglas-Peucker on projected points."""
+    if len(points) < 3:
+        return points
+    (x1, y1), (x2, y2) = points[0], points[-1]
+    dx, dy = x2 - x1, y2 - y1
+    norm = math.hypot(dx, dy) or 1e-9
+    best, idx = 0.0, 0
+    for i in range(1, len(points) - 1):
+        x0, y0 = points[i]
+        d = (abs(dy * x0 - dx * y0 + x2 * y1 - y2 * x1) / norm
+             if math.hypot(dx, dy) else math.hypot(x0 - x1, y0 - y1))
+        if d > best:
+            best, idx = d, i
+    if best <= tol:
+        return [points[0], points[-1]]
+    return simplify(points[: idx + 1], tol)[:-1] + simplify(points[idx:], tol)
+
+
+def read_gpx(osf_path):
+    with zipfile.ZipFile(osf_path) as z:
+        name = next(n for n in z.namelist() if n.endswith(".gpx"))
+        return ET.parse(io.BytesIO(z.read(name))).getroot()
+
+
+def sql_str(s):
+    return "'" + s.replace("'", "''") + "'"
+
+
+def main(osf_path):
+    gpx = read_gpx(osf_path)
+
+    waypoints = []
+    for w in gpx.findall("g:wpt", NS):
+        raw = w.find("g:name", NS).text.strip()
+        name = NAMES.get(raw, raw[:1].upper() + raw[1:])
+        waypoints.append(
+            (name, TYPES.get(name, "ENCLOSURE"),
+             float(w.get("lat")), float(w.get("lon")))
+        )
+
+    segments = [
+        [(float(p.get("lat")), float(p.get("lon")))
+         for p in seg.findall("g:trkpt", NS)]
+        for seg in gpx.findall(".//g:trkseg", NS)
+    ]
+
+    all_pts = [p for s in segments for p in s] + [(w[2], w[3]) for w in waypoints]
+    lat0 = sum(p[0] for p in all_pts) / len(all_pts)
+
+    xy = [to_xy(la, lo, lat0) for la, lo in all_pts]
+    boundary = [to_latlon(x, y, lat0) for x, y in buffered_hull(xy, BOUNDARY_MARGIN_M)]
+
+    paths = []
+    for seg in segments:
+        sxy = simplify([to_xy(la, lo, lat0) for la, lo in seg], PATH_TOLERANCE_M)
+        if len(sxy) >= 2:
+            paths.append([to_latlon(x, y, lat0) for x, y in sxy])
+
+    r6 = lambda p: [round(p[0], 6), round(p[1], 6)]
+    ASSET.parent.mkdir(parents=True, exist_ok=True)
+    ASSET.write_text(json.dumps({
+        "source": Path(osf_path).name,
+        "boundary": [r6(p) for p in boundary],
+        "paths": [[r6(p) for p in path] for path in paths],
+    }, separators=(",", ":")) + "\n", encoding="utf-8")
+
+    rows = ",\n".join(
+        f"({sql_str(n)}, {sql_str(t)}, {la:.6f}, {lo:.6f}, TRUE)"
+        for n, t, la, lo in waypoints
+    )
+    MIGRATION.write_text(
+        "-- Generated by tools/osmand_to_zoo_map.py from a GPS walk of the zoo.\n"
+        "-- Replaces the placeholder seed rows with surveyed positions.\n"
+        "DELETE FROM map_locations\n"
+        "WHERE name IN ('Main Entrance', 'Elephant Enclosure', 'Food Court');\n\n"
+        "INSERT INTO map_locations (name, type, latitude, longitude, verified) VALUES\n"
+        f"{rows};\n",
+        encoding="utf-8",
+    )
+
+    print(f"{len(waypoints)} locations, {len(boundary)} outline points, "
+          f"{sum(len(p) for p in paths)} path points "
+          f"(from {sum(len(s) for s in segments)})")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(sys.argv[1])
