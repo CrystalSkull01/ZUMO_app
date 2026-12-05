@@ -1,1 +1,6 @@
 .flutter-plugins-dependencies
+
+# Secrets: database connection strings and passwords
+.env
+.env.*
+!.env.example
