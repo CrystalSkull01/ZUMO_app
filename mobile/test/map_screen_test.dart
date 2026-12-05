@@ -29,6 +29,17 @@ void main() {
     expect(find.bySemanticsLabel('Food Court'), findsOneWidget);
   });
 
+  testWidgets('tapping a pin shows its details', (tester) async {
+    await _pump(tester, _api((_) async => http.Response(_json, 200)));
+
+    await tester.tap(find.bySemanticsLabel('Main Entrance'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ticket counter'), findsOneWidget);
+    expect(find.text('Entrance'), findsOneWidget);
+    expect(find.text('Position not yet verified'), findsOneWidget);
+  });
+
   testWidgets('shows retry banner when loading fails', (tester) async {
     var calls = 0;
     await _pump(

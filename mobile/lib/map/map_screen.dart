@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import 'location_sheet.dart';
 import 'map_api.dart';
 import 'map_location.dart';
 
@@ -86,7 +87,10 @@ class _MapScreenState extends State<MapScreen> {
                       point: location.position,
                       width: 40,
                       height: 40,
-                      child: _LocationPin(location: location),
+                      child: GestureDetector(
+                        onTap: () => showLocationSheet(context, location),
+                        child: _LocationPin(location: location),
+                      ),
                     ),
                 ],
               ),
