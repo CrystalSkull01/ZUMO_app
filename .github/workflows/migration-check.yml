@@ -1,0 +1,32 @@
+# Stops pull requests that would break Flyway for the team.
+#
+# Fails when a pull request:
+#   - changes, renames or deletes a migration file that already exists
+#     (Flyway refuses to start when a file it has run changes)
+#   - adds a migration file that doesn't follow the naming rule
+#   - adds a migration whose version is already used by another file
+#
+# To change a table, add a NEW migration file instead of editing an old one.
+
+name: Migration check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  migrations:
+    name: Migration files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history, so the pull request can be compared with its base
+
+      - name: Check migration files
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/check-migrations.sh
