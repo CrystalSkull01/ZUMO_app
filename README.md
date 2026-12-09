@@ -21,39 +21,63 @@ Flutter app  --HTTP-->  Spring Boot API (port 8080)  --JDBC-->  PostgreSQL (Neon
 
 ## Quick commands
 
-Copy and paste these. Commands are for **Windows PowerShell**. On
-macOS / Linux / Git Bash, use `./mvnw` instead of `.\mvnw.cmd`.
+### Backend
 
-### Backend (run these from the `backend/` folder)
+Paste these from the **main project folder** (the one with this README).
+Each command is one line that goes into `backend/` and runs.
 
-Go to the backend folder:
-```powershell
-cd backend
-```
+#### Windows (PowerShell)
 
 Start the backend:
 ```powershell
-.\mvnw.cmd spring-boot:run
+cd backend; .\mvnw.cmd spring-boot:run
 ```
 
 Start the backend in **dev mode** (⚠️ wipes the database and rebuilds it from the SQL files, see 4.4):
 ```powershell
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
+cd backend; .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
 Run the tests:
 ```powershell
-.\mvnw.cmd test
+cd backend; .\mvnw.cmd test
 ```
 
 Build a jar:
 ```powershell
-.\mvnw.cmd clean package
+cd backend; .\mvnw.cmd clean package
 ```
 
-Check the API is running:
+Check the API is running (in a second window, while the backend runs):
 ```powershell
 curl.exe http://localhost:8080/api/map/locations
+```
+
+#### macOS / Linux / Git Bash
+
+Start the backend:
+```bash
+cd backend && ./mvnw spring-boot:run
+```
+
+Start the backend in **dev mode** (⚠️ wipes the database and rebuilds it from the SQL files, see 4.4):
+```bash
+cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+Run the tests:
+```bash
+cd backend && ./mvnw test
+```
+
+Build a jar:
+```bash
+cd backend && ./mvnw clean package
+```
+
+Check the API is running (in a second window, while the backend runs):
+```bash
+curl http://localhost:8080/api/map/locations
 ```
 
 ### Mobile app (run these from the `mobile/` folder)
