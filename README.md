@@ -5,7 +5,7 @@ enclosures, food, toilets and other places, and the visitor's live location.
 
 | Folder | What it is | Tech |
 |---|---|---|
-| `backend/` | REST API (no endpoints yet) | Java 21, Spring Boot 4.2, Maven |
+| `backend/` | REST API (no endpoints yet) | Java 21, Spring Boot 4.2, Maven, Flyway |
 | `mobile/` | The visitor app | Flutter / Dart |
 | `landing-page/` | Marketing website | HTML, CSS, JS |
 | `map-data/` | Zoo map layers you can edit in QGIS | GeoJSON |
@@ -100,11 +100,12 @@ The backend needs a PostgreSQL database. Use **Neon** (cloud, recommended for
 the team) or a **local PostgreSQL**.
 
 You don't need to create any tables yourself. When the backend starts,
-Hibernate creates the tables from the Java `@Entity` classes
-(`spring.jpa.hibernate.ddl-auto=update`). The tables start empty.
+**Flyway** runs the SQL files in `backend/src/main/resources/db/migration/`
+that haven't run yet, and records each one in its `flyway_schema_history`
+table.
 
-The database is being designed from scratch, so there are no entities or
-tables yet. The surveyed zoo locations are in
+The database is being designed from scratch, so there are no migration
+files or tables yet. The surveyed zoo locations are in
 `map-data/zoo_locations.geojson`.
 
 ### Option A – Neon (cloud Postgres)
@@ -112,8 +113,8 @@ tables yet. The surveyed zoo locations are in
 1. Sign in at <https://console.neon.tech>. Create a project, or open the
    team's project if someone gave you access.
 2. Click **Connect**. Choose your database and role, and **turn off
-   "Connection pooling"** so you get the *direct* connection. The backend
-   has its own connection pool, so it doesn't need Neon's.
+   "Connection pooling"** so you get the *direct* connection. Flyway
+   migrations work best over a direct connection.
 3. Neon shows a connection string like this:
 
    ```
@@ -212,12 +213,19 @@ java -jar target/backend-0.0.1-SNAPSHOT.jar   # run the jar (from backend/)
 
 ### 4.3 Changing the database
 
-Change the Java `@Entity` classes. The backend uses `ddl-auto=update`, so
-on the next start Hibernate creates new tables and adds new columns.
+Every change to the database is a new SQL file in
+`backend/src/main/resources/db/migration/`, named like this:
 
-Hibernate never deletes or renames anything. To rename or remove a column,
-change a column's type, or drop a table, do it by hand in the database (for
-example in the Neon SQL Editor).
+```
+V<yyyyMMdd>_<n>__short_description.sql
+e.g. V20261210_1__create_animals.sql
+```
+
+Flyway runs it the next time the backend starts. Never edit a migration file
+once it has run; add a new one instead.
+
+The backend uses `ddl-auto=validate`, so the Java `@Entity` classes must
+match the tables exactly. If they don't, the app refuses to start.
 
 ---
 
