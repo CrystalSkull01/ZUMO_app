@@ -5,7 +5,7 @@ enclosures, food, toilets and other places, and the visitor's live location.
 
 | Folder | What it is | Tech |
 |---|---|---|
-| `backend/` | REST API that serves the map locations | Java 21, Spring Boot 4.2, Maven, Flyway |
+| `backend/` | REST API (no endpoints yet) | Java 21, Spring Boot 4.2, Maven |
 | `mobile/` | The visitor app | Flutter / Dart |
 | `landing-page/` | Marketing website | HTML, CSS, JS |
 | `map-data/` | Zoo map layers you can edit in QGIS | GeoJSON |
@@ -100,17 +100,20 @@ The backend needs a PostgreSQL database. Use **Neon** (cloud, recommended for
 the team) or a **local PostgreSQL**.
 
 You don't need to create any tables yourself. When the backend starts,
-**Flyway** runs the SQL files in
-`backend/src/main/resources/db/migration/`. They create the `map_locations`
-table and fill it with the surveyed zoo locations.
+Hibernate creates the tables from the Java `@Entity` classes
+(`spring.jpa.hibernate.ddl-auto=update`). The tables start empty.
+
+The database is being designed from scratch, so there are no entities or
+tables yet. The surveyed zoo locations are in
+`map-data/zoo_locations.geojson`.
 
 ### Option A – Neon (cloud Postgres)
 
 1. Sign in at <https://console.neon.tech>. Create a project, or open the
    team's project if someone gave you access.
 2. Click **Connect**. Choose your database and role, and **turn off
-   "Connection pooling"** so you get the *direct* connection. Flyway
-   migrations work best over a direct connection.
+   "Connection pooling"** so you get the *direct* connection. The backend
+   has its own connection pool, so it doesn't need Neon's.
 3. Neon shows a connection string like this:
 
    ```
@@ -195,13 +198,9 @@ minutes. When you see `Started BackendApplication`, the API is running on
 
 ### 4.1 Check that it works
 
-Open these in a browser, or use `curl`:
-
-| URL | Returns |
-|---|---|
-| <http://localhost:8080/api/map/locations> | All map locations (JSON) |
-| <http://localhost:8080/api/map/locations?type=FOOD> | Only one type. Types: `ENCLOSURE`, `ENTRANCE`, `EXIT`, `FOOD`, `TOILET`, `WATER`, `REST_AREA`, `LANDMARK` |
-| <http://localhost:8080/api/map/locations/1> | One location by id (404 if not found) |
+If the log shows `Started BackendApplication`, the backend is connected to
+the database. There are no API endpoints yet, so
+<http://localhost:8080> returns a 404 error page.
 
 ### 4.2 Other backend commands
 
@@ -213,17 +212,12 @@ java -jar target/backend-0.0.1-SNAPSHOT.jar   # run the jar (from backend/)
 
 ### 4.3 Changing the database
 
-Never edit an existing migration file. Add a **new** file in
-`backend/src/main/resources/db/migration/`, named like this:
+Change the Java `@Entity` classes. The backend uses `ddl-auto=update`, so
+on the next start Hibernate creates new tables and adds new columns.
 
-```
-V<yyyyMMdd>_<n>__short_description.sql
-e.g. V20261210_1__create_animals.sql
-```
-
-Flyway runs it the next time the backend starts. The backend uses
-`ddl-auto=validate`, so the Java `@Entity` classes must match the tables
-exactly. If they don't, the app refuses to start.
+Hibernate never deletes or renames anything. To rename or remove a column,
+change a column's type, or drop a table, do it by hand in the database (for
+example in the Neon SQL Editor).
 
 ---
 
@@ -276,9 +270,8 @@ the VS Code **Live Server** extension. See
    python tools/osmand_to_zoo_map.py path/to/export.osf
    ```
 
-   It writes `mobile/assets/zoo_map.json`, a new SQL migration with the
-   locations, and the GeoJSON files in `map-data/` (only if they don't
-   exist yet).
+   It writes `mobile/assets/zoo_map.json` and the GeoJSON files in
+   `map-data/` (only if they don't exist yet).
 
 3. To fine-tune places or paths, open the `map-data/*.geojson` files in
    QGIS. See [`map-data/README.md`](map-data/README.md).
@@ -292,9 +285,7 @@ the VS Code **Live Server** extension. See
 | `java -version` doesn't show 21 | Install JDK 21 and set `JAVA_HOME` to it |
 | Backend fails with `password authentication failed` | Check `DB_USERNAME` / `DB_PASSWORD` in `backend/.env` |
 | Backend fails with `Connection refused` to `localhost:5432` | `.env` wasn't found, or local Postgres isn't running. Start the backend from inside `backend/` |
-| Backend fails with `Schema-validation: missing table / wrong column type` | An entity doesn't match the database. Add a migration (see 4.3) |
 | Neon connection hangs or SSL error | Make sure `DB_URL` ends with `?sslmode=require` |
-| Flyway errors on Neon | Use the **direct** (non-pooled) connection string |
 | App shows no pins | Backend not running, or wrong `API_BASE_URL` for your device (see step 5) |
 | Real phone can't reach the backend | Phone and computer must be on the same Wi-Fi, and your firewall must allow port 8080 |
 | `git push` is rejected | Run `git pull` first, fix any conflicts, then push again |
