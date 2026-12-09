@@ -19,6 +19,101 @@ Flutter app  --HTTP-->  Spring Boot API (port 8080)  --JDBC-->  PostgreSQL (Neon
 
 ---
 
+## Quick commands
+
+Copy and paste these. Commands are for **Windows PowerShell**. On
+macOS / Linux / Git Bash, use `./mvnw` instead of `.\mvnw.cmd`.
+
+### Backend (run these from the `backend/` folder)
+
+Go to the backend folder:
+```powershell
+cd backend
+```
+
+Start the backend:
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+Start the backend in **dev mode** (⚠️ wipes the database and rebuilds it from the SQL files, see 4.4):
+```powershell
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+Run the tests:
+```powershell
+.\mvnw.cmd test
+```
+
+Build a jar:
+```powershell
+.\mvnw.cmd clean package
+```
+
+Check the API is running:
+```powershell
+curl.exe http://localhost:8080/api/map/locations
+```
+
+### Mobile app (run these from the `mobile/` folder)
+
+Go to the mobile folder:
+```powershell
+cd mobile
+```
+
+Download packages:
+```powershell
+flutter pub get
+```
+
+Run the app:
+```powershell
+flutter run
+```
+
+Run the tests:
+```powershell
+flutter test
+```
+
+Check the code:
+```powershell
+flutter analyze
+```
+
+### Git
+
+Get the latest `develop`:
+```powershell
+git checkout develop
+git pull
+```
+
+Start a new feature branch (change `my-feature`):
+```powershell
+git checkout -b feature/my-feature
+```
+
+See what changed:
+```powershell
+git status
+```
+
+Save your changes (change the message):
+```powershell
+git add .
+git commit -m "Short description of the change"
+```
+
+Push your branch:
+```powershell
+git push -u origin HEAD
+```
+
+---
+
 ## 1. Install the tools
 
 Install these once on your computer:
@@ -224,6 +319,29 @@ e.g. V20261210_1__create_animals.sql
 Flyway runs it the next time the backend starts. The backend uses
 `ddl-auto=validate`, so the Java `@Entity` classes must match the tables
 exactly. If they don't, the app refuses to start.
+
+### 4.4 Dev mode (edit SQL files and rebuild the database)
+
+While you're developing, you can edit existing SQL files and see the change
+right away. Dev mode **deletes everything in the database** on every
+startup and runs all the SQL files again.
+
+⚠️ Only use dev mode with a **local or test database**. Never use it with the
+live database.
+
+Start in dev mode (from `backend/`):
+```powershell
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+Leave dev mode by starting normally. Nothing is wiped:
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+If a SQL file has already run on the live database or a teammate's, don't
+edit it. Their backend will refuse to start. Put the change in a new file
+(see 4.3).
 
 ---
 
