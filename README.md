@@ -227,6 +227,9 @@ once it has run; add a new one instead.
 The backend uses `ddl-auto=validate`, so the Java `@Entity` classes must
 match the tables exactly. If they don't, the app refuses to start.
 
+Step-by-step instructions for creating and changing tables, team rules and
+troubleshooting are in [`backend/DATABASE.md`](backend/DATABASE.md).
+
 ---
 
 ## 5. Run the mobile app
