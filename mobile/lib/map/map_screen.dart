@@ -10,6 +10,7 @@ import 'location_type.dart';
 import 'map_api.dart';
 import 'map_location.dart';
 import 'user_location.dart';
+import 'zoo_gate.dart';
 import 'zoo_map_data.dart';
 
 class MapScreen extends StatefulWidget {
@@ -95,6 +96,7 @@ class _MapScreenState extends State<MapScreen> {
         (position) {
           if (!mounted) return;
           setState(() => _me = position);
+          _checkGate(position);
           if (_showMeOnFix) {
             _showMeOnFix = false;
             ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -105,6 +107,36 @@ class _MapScreenState extends State<MapScreen> {
       );
     }
     return access;
+  }
+
+  /// Watches for the visitor walking in; made once the zoo outline has loaded.
+  ZooGateWatcher? _gate;
+
+  void _checkGate(UserPosition position) {
+    final zoo = _zooMap;
+    if (zoo == null) return;
+    _gate ??= ZooGateWatcher(boundary: zoo.boundary);
+    if (_gate!.update(position)) _welcome();
+  }
+
+  void _welcome() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.pets),
+        title: const Text('Welcome to Dehiwala Zoo!'),
+        content: const Text(
+          "You're inside the zoo. Tap a pin to see what's there, or use the "
+          'chips at the top to find food, toilets and more.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Start exploring'),
+          ),
+        ],
+      ),
+    );
   }
 
   bool _atZoo(UserPosition me) {

@@ -192,6 +192,36 @@ void main() {
     expect(find.text("You're not at the zoo right now."), findsOneWidget);
   });
 
+  testWidgets('welcomes the visitor when they walk into the zoo', (
+    tester,
+  ) async {
+    final location = _FakeLocation();
+    await _pump(
+      tester,
+      _api((_) async => http.Response(_json, 200)),
+      location: location,
+    );
+
+    Future<void> fix(double lat, double lon) async {
+      location.controller.add(
+        UserPosition(LatLng(lat, lon), accuracyMeters: 8),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await fix(6.8540, 79.874); // outside the gate
+    await fix(6.8565, 79.874); // inside
+    await fix(6.8566, 79.874); // still inside: confirmed
+    expect(find.text('Welcome to Dehiwala Zoo!'), findsOneWidget);
+
+    await tester.tap(find.text('Start exploring'));
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome to Dehiwala Zoo!'), findsNothing);
+
+    await fix(6.8567, 79.874); // walking around inside: no new message
+    expect(find.text('Welcome to Dehiwala Zoo!'), findsNothing);
+  });
+
   testWidgets('offers settings when location is blocked', (tester) async {
     final location = _FakeLocation(LocationAccess.deniedForever);
     await _pump(
