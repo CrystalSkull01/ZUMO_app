@@ -27,43 +27,48 @@ void main() {
     late ZooGateWatcher gate;
     setUp(() => gate = ZooGateWatcher(boundary: _square));
 
-    test('reports walking in once two fixes agree', () {
-      expect(gate.update(_out), isFalse);
-      expect(gate.update(_in), isFalse); // could be a GPS jump
-      expect(gate.update(_in), isTrue); // now it's real
-      expect(gate.update(_in), isFalse); // only once
+    test('says the visitor is outside on the first fix, once', () {
+      expect(gate.update(_out), GateEvent.outside);
+      expect(gate.update(_out), isNull);
     });
 
-    test('does not welcome a visitor who opens the app already inside', () {
-      expect(gate.update(_in), isFalse);
-      expect(gate.update(_in), isFalse);
+    test('reports walking in once two fixes agree', () {
+      gate.update(_out);
+      expect(gate.update(_in), isNull); // could be a GPS jump
+      expect(gate.update(_in), GateEvent.entered); // now it's real
+      expect(gate.update(_in), isNull); // only once
+    });
+
+    test('says nothing when the app opens already inside', () {
+      expect(gate.update(_in), isNull);
+      expect(gate.update(_in), isNull);
       expect(gate.inside, isTrue);
     });
 
     test('ignores a single stray fix', () {
       gate.update(_out);
-      expect(gate.update(_in), isFalse);
-      expect(gate.update(_out), isFalse);
-      expect(gate.update(_in), isFalse);
+      expect(gate.update(_in), isNull);
+      expect(gate.update(_out), isNull);
+      expect(gate.update(_in), isNull);
       expect(gate.inside, isFalse);
     });
 
     test('ignores inaccurate fixes', () {
       const fuzzyIn = UserPosition(LatLng(6.8565, 79.874), accuracyMeters: 80);
       gate.update(_out);
-      expect(gate.update(fuzzyIn), isFalse);
-      expect(gate.update(fuzzyIn), isFalse);
+      expect(gate.update(fuzzyIn), isNull);
+      expect(gate.update(fuzzyIn), isNull);
       expect(gate.inside, isFalse);
     });
 
     test('welcomes again after leaving and coming back', () {
       gate.update(_out);
       gate.update(_in);
-      expect(gate.update(_in), isTrue);
+      expect(gate.update(_in), GateEvent.entered);
       gate.update(_out);
-      expect(gate.update(_out), isFalse); // left: no welcome
+      expect(gate.update(_out), isNull); // leaving says nothing
       gate.update(_in);
-      expect(gate.update(_in), isTrue);
+      expect(gate.update(_in), GateEvent.entered);
     });
   });
 }

@@ -187,9 +187,14 @@ void main() {
     location.controller.add(const UserPosition(LatLng(6.93, 79.85))); // Colombo
     await tester.pumpAndSettle();
 
+    expect(find.text("The tiger can't find you!"), findsOneWidget);
+    await tester.tap(find.text('On my way!'));
+    await tester.pumpAndSettle();
+    expect(find.text("The tiger can't find you!"), findsNothing);
+
     await tester.tap(find.byTooltip('Show my location'));
     await tester.pump();
-    expect(find.text("You're not at the zoo right now."), findsOneWidget);
+    expect(find.textContaining('The tiger looked everywhere'), findsOneWidget);
   });
 
   testWidgets('welcomes the visitor when they walk into the zoo', (
@@ -210,6 +215,8 @@ void main() {
     }
 
     await fix(6.8540, 79.874); // outside the gate
+    await tester.tap(find.text('On my way!')); // close the tiger message
+    await tester.pumpAndSettle();
     await fix(6.8565, 79.874); // inside
     await fix(6.8566, 79.874); // still inside: confirmed
     expect(find.text('Welcome to Dehiwala Zoo!'), findsOneWidget);

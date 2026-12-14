@@ -116,7 +116,37 @@ class _MapScreenState extends State<MapScreen> {
     final zoo = _zooMap;
     if (zoo == null) return;
     _gate ??= ZooGateWatcher(boundary: zoo.boundary);
-    if (_gate!.update(position)) _welcome();
+    switch (_gate!.update(position)) {
+      case GateEvent.entered:
+        _welcome();
+      case GateEvent.outside:
+        _tigerCantFindYou();
+      case null:
+        break;
+    }
+  }
+
+  static const _tigerTitle = "The tiger can't find you!";
+
+  void _tigerCantFindYou() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Text('🐯', style: TextStyle(fontSize: 48)),
+        title: const Text(_tigerTitle),
+        content: const Text(
+          "He's sniffed every bush and peeked behind every tree, but you're "
+          'still outside the zoo. Come in through the gates. The monkeys '
+          'are saving you a spot!',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('On my way!'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _welcome() {
@@ -175,7 +205,7 @@ class _MapScreenState extends State<MapScreen> {
 
   void _goTo(UserPosition me) {
     if (!_atZoo(me)) {
-      _tell("You're not at the zoo right now.");
+      _tell('🐯 The tiger looked everywhere. Come in through the gates!');
       _showZoo();
       return;
     }

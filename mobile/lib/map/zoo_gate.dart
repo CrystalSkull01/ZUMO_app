@@ -45,27 +45,37 @@ class ZooGateWatcher {
 
   bool? get inside => _inside;
 
-  /// Feeds one GPS fix. Returns true only at the moment the visitor goes
-  /// from outside the zoo to inside it.
+  /// Feeds one GPS fix. Returns an event only when something worth telling
+  /// the visitor happened, otherwise null:
+  /// - [GateEvent.outside] on the first usable fix, if it is outside the zoo
+  /// - [GateEvent.entered] when the visitor goes from outside to inside
   ///
   /// Opening the app while already inside is not an entry: the watcher has
   /// to see the visitor outside first.
-  bool update(UserPosition position) {
-    if (position.accuracyMeters > maxAccuracyMeters) return false;
+  GateEvent? update(UserPosition position) {
+    if (position.accuracyMeters > maxAccuracyMeters) return null;
 
     final nowInside = insidePolygon(position.point, boundary);
     if (_inside == null) {
       _inside = nowInside;
-      return false;
+      return nowInside ? null : GateEvent.outside;
     }
     if (nowInside == _inside) {
       _disagreeing = 0;
-      return false;
+      return null;
     }
-    if (++_disagreeing < confirmFixes) return false;
+    if (++_disagreeing < confirmFixes) return null;
 
     _disagreeing = 0;
     _inside = nowInside;
-    return nowInside;
+    return nowInside ? GateEvent.entered : null;
   }
+}
+
+enum GateEvent {
+  /// The app was opened outside the zoo.
+  outside,
+
+  /// The visitor just walked in.
+  entered,
 }
