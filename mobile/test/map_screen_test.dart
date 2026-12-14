@@ -112,6 +112,23 @@ void main() {
     expect(find.bySemanticsLabel('Main Entrance'), findsOneWidget);
   });
 
+  testWidgets('search shows only matching places', (tester) async {
+    await _pump(tester, _api((_) async => http.Response(_json, 200)));
+
+    await tester.enterText(find.byType(TextField), 'food');
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Food Court'), findsOneWidget);
+    expect(find.bySemanticsLabel('Main Entrance'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'dragon');
+    await tester.pumpAndSettle();
+    expect(find.text('No places match your search.'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Main Entrance'), findsOneWidget);
+  });
+
   testWidgets('shows retry banner when loading fails', (tester) async {
     var calls = 0;
     await _pump(
