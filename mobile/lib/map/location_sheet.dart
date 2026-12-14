@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../theme.dart';
+import 'animal_art.dart';
 import 'map_location.dart';
 
 /// Shows [location]'s details. With [from] (the visitor's position) it also
@@ -13,6 +14,8 @@ Future<void> showLocationSheet(
 }) {
   return showModalBottomSheet<void>(
     context: context,
+    // Lets the sheet grow past half the screen to fit the turntable.
+    isScrollControlled: true,
     builder: (_) => LocationSheet(location: location, from: from),
   );
 }
@@ -46,6 +49,7 @@ class LocationSheet extends StatelessWidget {
     final type = location.type;
     final textTheme = Theme.of(context).textTheme;
     final distance = _distance;
+    final animal = animalFor(location);
 
     return SafeArea(
       child: Padding(
@@ -54,6 +58,10 @@ class LocationSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (animal != null) ...[
+              AnimalStage(emoji: animal),
+              const SizedBox(height: 16),
+            ],
             Row(
               children: [
                 Container(

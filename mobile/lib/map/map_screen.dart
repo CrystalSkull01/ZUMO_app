@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../theme.dart';
+import 'animal_art.dart';
 import 'location_sheet.dart';
 import 'location_type.dart';
 import 'map_api.dart';
@@ -21,6 +22,7 @@ class MapScreen extends StatefulWidget {
     this.zooMap,
     this.locationSource,
     this.showTiles = true,
+    this.animate = true,
   });
 
   final MapApi? api;
@@ -34,11 +36,22 @@ class MapScreen extends StatefulWidget {
   /// Tests turn this off so no network tiles are requested.
   final bool showTiles;
 
+  /// Animals on the map bob gently. Tests turn this off: an animation that
+  /// never ends would stop pumpAndSettle from settling.
+  final bool animate;
+
   @override
   State<MapScreen> createState() => _MapScreenState();
 }
 
-class _MapScreenState extends State<MapScreen> {
+class _MapScreenState extends State<MapScreen>
+    with SingleTickerProviderStateMixin {
+  /// One clock for every animal's bob; each pin offsets it by its own phase.
+  late final AnimationController _bob = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  );
+
   static const _minZoom = 16.0;
   static const _maxZoom = 19.0;
 
@@ -84,10 +97,12 @@ class _MapScreenState extends State<MapScreen> {
     }
     _load();
     _startLocation();
+    if (widget.animate) _bob.repeat();
   }
 
   @override
   void dispose() {
+    _bob.dispose();
     _positionSub?.cancel();
     _search.dispose();
     super.dispose();
@@ -447,7 +462,9 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Widget _map(ZooMapData zoo) {
-    final visible = _visible;
+    // Draw north to south so nearer animals stand in front of farther ones.
+    final visible = _visible
+      ..sort((a, b) => b.position.latitude.compareTo(a.position.latitude));
     return FlutterMap(
       mapController: _mapController,
       options: MapOptions(
@@ -504,6 +521,7 @@ class _MapScreenState extends State<MapScreen> {
                 child: _LocationPin(
                   location: location,
                   showName: visible.length <= 12,
+                  bob: widget.animate ? _bob : null,
                   onTap: () => _openPlace(location),
                 ),
               ),
@@ -729,6 +747,7 @@ class _LocationPin extends StatelessWidget {
     required this.location,
     required this.onTap,
     required this.showName,
+    this.bob,
   });
 
   final MapLocation location;
@@ -736,6 +755,9 @@ class _LocationPin extends StatelessWidget {
 
   /// Names only fit when a search or filter leaves a few pins.
   final bool showName;
+
+  /// Makes animals bob; null keeps them still.
+  final Animation<double>? bob;
 
   @override
   Widget build(BuildContext context) {
@@ -746,25 +768,20 @@ class _LocationPin extends StatelessWidget {
         ? 34.0
         : (zoom < 17.9 ? 14.0 : (zoom < 18.6 ? 26.0 : 34.0));
     final showIcon = size > 14;
+    final animal = showIcon ? animalFor(location) : null;
 
-    final bubble = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: showIcon ? Colors.white : type.color,
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: showIcon ? type.color : Colors.white,
-          width: showIcon ? 2.5 : 2,
-        ),
-        boxShadow: const [
-          BoxShadow(blurRadius: 6, color: Colors.black26, offset: Offset(0, 2)),
-        ],
-      ),
-      child: showIcon
-          ? Icon(type.icon, color: type.color, size: size * 0.55)
-          : null,
-    );
+    final Widget bubble = animal != null
+        // Lift the token so its base, not its middle, sits on the spot.
+        ? Transform.translate(
+            offset: Offset(0, -size * 0.36),
+            child: AnimalToken(
+              emoji: animal,
+              size: size * 1.25,
+              bob: bob,
+              phase: (location.id * 0.37) % 1,
+            ),
+          )
+        : _circle(type, size, showIcon);
 
     return Stack(
       clipBehavior: Clip.none,
@@ -789,6 +806,27 @@ class _LocationPin extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _circle(LocationType type, double size, bool showIcon) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: showIcon ? Colors.white : type.color,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: showIcon ? type.color : Colors.white,
+          width: showIcon ? 2.5 : 2,
+        ),
+        boxShadow: const [
+          BoxShadow(blurRadius: 6, color: Colors.black26, offset: Offset(0, 2)),
+        ],
+      ),
+      child: showIcon
+          ? Icon(type.icon, color: type.color, size: size * 0.55)
+          : null,
     );
   }
 }

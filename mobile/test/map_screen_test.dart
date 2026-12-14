@@ -66,6 +66,7 @@ Future<void> _pump(
         zooMap: _zoo,
         locationSource: location ?? _FakeLocation(),
         showTiles: false,
+        animate: false,
       ),
     ),
   );
