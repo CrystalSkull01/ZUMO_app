@@ -153,7 +153,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Show my location'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('not at the zoo'), findsNothing);
+    expect(find.text("The tiger can't find you!"), findsNothing);
   });
 
   testWidgets('waits for the first GPS fix, then shows the visitor', (
@@ -193,8 +193,26 @@ void main() {
     expect(find.text("The tiger can't find you!"), findsNothing);
 
     await tester.tap(find.byTooltip('Show my location'));
+    await tester.pumpAndSettle();
+    expect(find.text("The tiger can't find you!"), findsOneWidget);
+  });
+
+  testWidgets('locate-me before the first fix shows the tiger only once', (
+    tester,
+  ) async {
+    final location = _FakeLocation();
+    await _pump(
+      tester,
+      _api((_) async => http.Response(_json, 200)),
+      location: location,
+    );
+
+    await tester.tap(find.byTooltip('Show my location'));
     await tester.pump();
-    expect(find.textContaining('The tiger looked everywhere'), findsOneWidget);
+    location.controller.add(const UserPosition(LatLng(6.93, 79.85))); // Colombo
+    await tester.pumpAndSettle();
+
+    expect(find.text("The tiger can't find you!"), findsOneWidget);
   });
 
   testWidgets('welcomes the visitor when they walk into the zoo', (

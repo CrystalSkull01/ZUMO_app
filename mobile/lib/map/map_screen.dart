@@ -120,7 +120,8 @@ class _MapScreenState extends State<MapScreen> {
       case GateEvent.entered:
         _welcome();
       case GateEvent.outside:
-        _tigerCantFindYou();
+        // A pending locate-me tap shows it in _goTo; don't show it twice.
+        if (!_showMeOnFix) _tigerCantFindYou();
       case null:
         break;
     }
@@ -204,8 +205,11 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   void _goTo(UserPosition me) {
+    final zoo = _zooMap;
+    if (zoo != null && !insidePolygon(me.point, zoo.boundary)) {
+      _tigerCantFindYou();
+    }
     if (!_atZoo(me)) {
-      _tell('🐯 The tiger looked everywhere. Come in through the gates!');
       _showZoo();
       return;
     }
