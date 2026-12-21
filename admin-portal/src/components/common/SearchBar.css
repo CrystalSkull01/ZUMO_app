@@ -1,0 +1,33 @@
+
+.zumo-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 350px;
+  height: 42px;
+  padding: 0 13px;
+  background: #ffffff;
+  border: 1px solid #e1e9e3;
+  border-radius: 8px;
+}
+
+.search-icon {
+  color: #829187;
+  font-size: 22px;
+}
+
+.zumo-search input {
+  flex: 1;
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #26392d;
+  font-size: 13px;
+}
+
+.zumo-search:focus-within {
+  border-color: #548b65;
+  box-shadow: 0 0 0 3px rgba(84, 139, 101, 0.1);
+}

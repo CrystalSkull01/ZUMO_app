@@ -1,0 +1,47 @@
+
+.zumo-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.zumo-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.zumo-button.primary {
+  background: #245c3d;
+  color: #ffffff;
+}
+
+.zumo-button.primary:hover:not(:disabled) {
+  background: #17472d;
+}
+
+.zumo-button.secondary {
+  background: #ffffff;
+  color: #245c3d;
+  border-color: #dce7df;
+}
+
+.zumo-button.secondary:hover:not(:disabled) {
+  background: #f0f6f1;
+}
+
+.zumo-button.danger {
+  background: #c83e3e;
+  color: #ffffff;
+}
+
+.zumo-button.danger:hover:not(:disabled) {
+  background: #a92d2d;
+}
